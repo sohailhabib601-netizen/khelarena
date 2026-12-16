@@ -1562,8 +1562,16 @@ function initFirebase(){
 function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){
   return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function normalizeMobile(v){
-  var d=String(v||"").replace(/\D/g,"");
-  if(d.indexOf("92")===0&&d.length===12)d="0"+d.slice(2);
+  /* har format ek hi 03xxxxxxxxx mein badlo taake signup aur login
+     hamesha ek hi account par jayen: 0300..., +92 300..., 0092 300...,
+     +92 0300..., aur baghair 0 ke 300... sab qabool hain */
+  var d=String(v||"")
+    .replace(/[۰-۹]/g,function(c){return "۰۱۲۳۴۵۶۷۸۹".indexOf(c)})
+    .replace(/[٠-٩]/g,function(c){return "٠١٢٣٤٥٦٧٨٩".indexOf(c)})
+    .replace(/\D/g,"");
+  if(d.indexOf("0092")===0)d=d.slice(4);
+  else if(d.indexOf("92")===0&&(d.length===12||d.length===13))d=d.slice(2);
+  if(d.length===10&&d.charAt(0)==="3")d="0"+d;
   return d;
 }
 function validMobile(d){return /^03\d{9}$/.test(d)}
@@ -2020,7 +2028,16 @@ $("#pay-form").addEventListener("submit",function(e){
   var btn=$("#pay-form button[type='submit'],#pay-form .btn");
   payBusy=true;
   if(btn){btn.disabled=true;btn.style.opacity=".65"}
+  /* coins yahan KABHI add nahi hote — sirf pending request backend mein
+     jati hai, coins sirf admin approve karne par wallet mein aate hain.
+     Request backend mein pending confirm ho tab hi success dikhao. */
   ref.set(payload).then(function(){
+    return ref.once("value").then(function(snap){
+      var v=snap.val();
+      if(!v||v.status!=="pending"||v.uid!==state.uid)
+        throw new Error("request-not-saved");
+    });
+  }).then(function(){
     payBusy=false;
     if(btn){btn.disabled=false;btn.style.opacity=""}
     state.requests.unshift(req);
